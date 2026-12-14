@@ -56,6 +56,17 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
+    recheck()
+  }
+
+  // In desktop windows every visible activity stays resumed, so coming back from Android's settings window doesn't
+  // call onResume: check again whenever this window becomes the focused one.
+  override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+    super.onTopResumedActivityChanged(isTopResumedActivity)
+    if (isTopResumedActivity) recheck()
+  }
+
+  private fun recheck() {
     // Live auto-refresh on return from Settings.
     refreshPermissions()
     runtime.refreshPending()

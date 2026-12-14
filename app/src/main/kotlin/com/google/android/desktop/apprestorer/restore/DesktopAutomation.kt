@@ -151,6 +151,19 @@ class VirtualDeskController(
   }
 }
 
+/**
+ * Where to press to drag a window by its WMShell caption: the app chip (id=open_menu_button) at the caption's left,
+ * else the middle of the draggable area (id=caption_handle) or of the caption itself. Apps that draw into the caption
+ * take touches in its middle (Chrome's tab strip: a drag there picks up a tab and the window stays put), but WMShell
+ * moves the window when its app chip is dragged.
+ */
+internal fun captionGrabPoint(caption: UiNode): Pair<Float, Float> {
+  caption.findFirst(40) { it.hasAnyId("open_menu_button") }?.boundsInScreen?.takeIf { !it.isEmpty }
+    ?.let { return it.centerX.toFloat() to it.centerY.toFloat() }
+  val bar = (caption.findFirst(40) { it.hasAnyId("caption_handle") } ?: caption).boundsInScreen
+  return (bar.left + bar.width * 0.5f) to bar.centerY.toFloat()
+}
+
 /** Caption-button and gesture automation for individual desktop windows. */
 class WindowGestureController(private val service: WorkspaceCaptureAccessibilityService) {
 
@@ -190,18 +203,11 @@ class WindowGestureController(private val service: WorkspaceCaptureAccessibility
       }
   }
 
-  /** Draggable caption area (id=caption_handle) or the caption itself. */
-  fun captionBar(displayId: Int, windowBounds: WindowBounds): WindowBounds? {
-    val root = captionRoot(displayId, windowBounds) ?: return null
-    return (root.findFirst(40) { it.hasAnyId("caption_handle") } ?: root).boundsInScreen
-  }
-
   /** Drags the caption to move the window, then the bottom-right corner to resize it. */
   suspend fun moveAndResize(displayId: Int, from: WindowBounds, to: WindowBounds): Boolean {
     val captionH = (density * 40).toInt()
-    val bar = captionBar(displayId, from)
-    val grabX = (bar?.let { it.left + it.width * 0.5f } ?: (from.left + from.width * 0.5f))
-    val grabY = (bar?.let { it.centerY.toFloat() } ?: (from.top + captionH / 2f))
+    val (grabX, grabY) = captionRoot(displayId, from)?.let(::captionGrabPoint)
+      ?: ((from.left + from.width * 0.5f) to (from.top + captionH / 2f))
     var ok = true
     if (from.left != to.left || from.top != to.top) {
       ok = drag(displayId, grabX, grabY, grabX + (to.left - from.left), grabY + (to.top - from.top))
